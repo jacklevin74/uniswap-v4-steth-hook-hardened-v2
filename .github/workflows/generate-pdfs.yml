@@ -1,0 +1,65 @@
+name: Generate PDFs from Markdown
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  generate-pdfs:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+      
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y pandoc texlive-xetex texlive-fonts-recommended texlive-latex-extra
+        
+    - name: Generate PDFs
+      run: |
+        mkdir -p pdfs
+        
+        # Convert all markdown files to PDF
+        for file in *.md; do
+          if [ -f "$file" ]; then
+            filename=$(basename "$file" .md)
+            echo "Converting $file to PDF..."
+            pandoc "$file" \
+              -o "pdfs/${filename}.pdf" \
+              --pdf-engine=xelatex \
+              -V geometry:margin=1in \
+              -V colorlinks=true \
+              -V linkcolor=blue \
+              -V urlcolor=blue \
+              --toc \
+              --number-sections
+          fi
+        done
+        
+        echo "PDF generation complete!"
+        ls -lh pdfs/
+        
+    - name: Upload PDFs as artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: documentation-pdfs
+        path: pdfs/*.pdf
+        retention-days: 30
+        
+    - name: Create release with PDFs
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: softprops/action-gh-release@v1
+      with:
+        tag_name: docs-pdf-${{ github.run_number }}
+        name: Documentation PDFs (Build ${{ github.run_number }})
+        files: pdfs/*.pdf
+        body: |
+          Automated PDF generation of all documentation.
+          
+          Total files: ${{ steps.generate.outputs.file_count }}
+          Generated: ${{ github.event.head_commit.timestamp }}
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
